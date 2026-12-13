@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UNENDLESS — Live Student Pre-Launch Arena</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.8.4/socket.io.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Patrick+Hand&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --paper-bg: #fdfcf8;
+      --paper-line: rgba(59, 130, 246, 0.12);
+      --ink-dark: #1e293b;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Space Grotesk', sans-serif;
+      background-color: var(--paper-bg);
+      color: var(--ink-dark);
+      background-image:
+        linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px),
+        linear-gradient(to right, rgba(59, 130, 246, 0.05) 1px, transparent 1px);
+      background-size: 100% 28px, 28px 100%;
+    }
+
+    .font-hand { font-family: 'Patrick Hand', cursive; }
+    .font-mono-num { font-family: 'JetBrains Mono', monospace; }
+
+    .sketch-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 2px solid #1e293b;
+      box-shadow: 4px 4px 0px #1e293b;
+      border-radius: 14px;
+    }
+
+    .sketch-btn {
+      border: 2px solid #1e293b;
+      box-shadow: 2.5px 2.5px 0px #1e293b;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .sketch-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 0.5px 0.5px 0px #1e293b;
+    }
+
+    .panel-scroll::-webkit-scrollbar { width: 5px; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2.5px solid #1e293b;
+      box-shadow: 4px 4px 0px #1e293b;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #gameCanvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+
+    #toast {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      opacity: 0; transition: all 0.25s ease; z-index: 100;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+  <!-- TOP BAR -->
+  <header class="shrink-0 px-3 py-2 border-b-2 border-slate-800 bg-white/95 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-3">
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 leading-none">
+        UN<span class="text-blue-600 underline decoration-wavy decoration-amber-400">ENDLESS</span>
+      </h1>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-700 text-[11px] font-bold text-emerald-900">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span id="online-count">1</span> Online
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2 bg-amber-50 border-2 border-slate-800 rounded-xl px-3 py-1 shadow-[2px_2px_0px_#1e293b]">
+      <span class="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-600 hidden sm:inline">Launch In</span>
+      <div class="flex items-center gap-1.5 font-mono-num text-sm sm:text-base font-extrabold text-slate-900">
+        <span><span id="cd-days">03</span><small class="text-[10px] text-slate-500">d</small></span>:
+        <span><span id="cd-hours">00</span><small class="text-[10px] text-slate-500">h</small></span>:
+        <span><span id="cd-mins">00</span><small class="text-[10px] text-slate-500">m</small></span>:
+        <span class="text-blue-600"><span id="cd-secs">00</span><small class="text-[10px] text-blue-400">s</small></span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <div id="auth-guest-controls" class="flex items-center gap-2">
+        <button id="open-login-btn" type="button" class="sketch-btn bg-white hover:bg-slate-100 px-3 py-1 rounded-lg text-xs font-bold">Login</button>
+        <button id="open-register-btn" type="button" class="sketch-btn bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-lg text-xs font-bold">Join / Sign Up</button>
+      </div>
+
+      <div id="auth-user-controls" class="hidden flex items-center gap-2">
+        <div class="text-right leading-tight">
+          <div id="nav-user-name" class="text-xs font-extrabold text-slate-900"></div>
+          <div class="text-[10px] text-slate-500">Best: <strong id="nav-user-best" class="text-blue-600 font-mono-num">0</strong></div>
+        </div>
+        <button id="logout-btn" type="button" class="sketch-btn bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1 rounded-lg text-xs font-bold">Logout</button>
+      </div>
+
+      <button id="mute-btn" type="button" class="sketch-btn bg-white hover:bg-slate-100 px-2 py-1 rounded-lg text-sm" title="Mute / Unmute">
+        <span id="mute-icon">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 3-COLUMN ARENA -->
+  <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3">
+
+    <!-- LEFT: LIVE CHAT -->
+    <aside class="lg:col-span-3 sketch-card flex flex-col min-h-[320px] lg:min-h-0 overflow-hidden order-2 lg:order-1">
+      <div class="shrink-0 px-3 py-2 border-b-2 border-slate-800 bg-blue-50/70 flex items-center justify-between">
+        <h2 class="text-sm font-extrabold text-slate-900">💬 Live Chat</h2>
+        <span class="text-[10px] font-bold uppercase text-blue-700">Real-time</span>
+      </div>
+      <div id="chat-messages" class="flex-1 overflow-y-auto panel-scroll p-2.5 space-y-2 text-xs">
+        <p class="text-center text-slate-400 py-4">Loading chat...</p>
+      </div>
+      <form id="chat-form" class="shrink-0 p-2 border-t-2 border-slate-200 bg-slate-50 flex gap-1.5">
+        <input id="chat-input" type="text" maxlength="260" placeholder="Login to chat..."
+          class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border-2 border-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        <button type="submit" class="sketch-btn bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs">Send</button>
+      </form>
+    </aside>
+
+    <!-- CENTER: GAME -->
+    <section class="lg:col-span-6 flex flex-col min-h-[420px] lg:min-h-0 gap-2 order-1 lg:order-2">
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-1.5">
+          <span id="phase-badge" class="px-2.5 py-0.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-blue-100 text-blue-900 shadow-[2px_2px_0px_#1e293b]">📘 Semester Start</span>
+          <span id="shield-pill" class="hidden px-2 py-0.5 rounded-lg text-[11px] font-bold bg-amber-200 text-amber-900 border border-amber-600">☕ <span id="shield-time">5.0</span>s</span>
+          <span id="mult-pill" class="hidden px-2 py-0.5 rounded-lg text-[11px] font-bold bg-purple-200 text-purple-900 border border-purple-600">💡 2x <span id="mult-time">10.0</span>s</span>
+        </div>
+
+        <div class="flex items-center gap-3 ml-auto">
+          <div class="text-right leading-none">
+            <div class="text-[9px] font-bold uppercase text-slate-500">Your Best</div>
+            <div id="hud-high" class="font-mono-num text-sm font-extrabold text-slate-700">0000</div>
+          </div>
+          <div class="text-right leading-none">
+            <div class="text-[9px] font-bold uppercase text-blue-600">Score</div>
+            <div id="hud-score" class="font-mono-num text-lg font-extrabold text-slate-900">0000</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="game-wrapper" class="flex-1 min-h-[260px]">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-white/75 backdrop-blur-[2px] p-4 text-center cursor-pointer">
+          <div class="bg-white border-2 border-slate-900 shadow-[4px_4px_0px_#1e293b] rounded-2xl px-5 py-4 max-w-xs">
+            <p class="font-hand text-2xl font-bold text-slate-900">Ready for the Semester?</p>
+            <p class="text-xs text-slate-600 mt-1">
+              Tap / <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-400 rounded font-mono-num">Space</kbd> Jump (Double-Tap = 2x Jump)<br/>
+              Swipe Down / <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-400 rounded font-mono-num">↓</kbd> Duck
+            </p>
+            <button type="button" class="mt-3 w-full sketch-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-xl text-sm">▶ Tap to Start Running</button>
+          </div>
+        </div>
+
+        <div id="gameover-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-900/65 backdrop-blur-[2px] p-3">
+          <div class="bg-white border-2 border-slate-900 shadow-[5px_5px_0px_#0f172a] rounded-2xl p-4 w-full max-w-xs text-center space-y-2.5">
+            <div>
+              <span id="go-rank" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-amber-100 text-amber-900 border border-amber-400">Rank: Backbencher</span>
+              <h2 id="go-reason" class="font-hand text-xl font-bold text-slate-900 mt-1 leading-tight">Caught by a Surprise Quiz!</h2>
+            </div>
+
+            <div class="flex justify-center gap-6 bg-slate-50 border border-slate-200 rounded-xl py-2">
+              <div>
+                <div class="text-[10px] font-bold uppercase text-slate-500">Score</div>
+                <div id="go-score" class="font-mono-num text-xl font-extrabold text-blue-600">0</div>
+              </div>
+              <div class="w-px bg-slate-200"></div>
+              <div>
+                <div class="text-[10px] font-bold uppercase text-slate-500">Best</div>
+                <div id="go-best" class="font-mono-num text-xl font-extrabold text-slate-800">0</div>
+              </div>
+            </div>
+
+            <div id="go-auth-prompt" class="hidden">
+              <button id="go-login-save-btn" type="button" class="w-full sketch-btn bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-1.5 px-3 rounded-xl text-xs">
+                🏆 Login / Sign Up to Save to Top 20
+              </button>
+            </div>
+            <p id="go-saved-msg" class="hidden text-xs font-bold text-emerald-700">✅ Highest score synced to Leaderboard!</p>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button id="play-again-btn" type="button" class="sketch-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-xl text-xs sm:text-sm">↻ Play Again</button>
+              <button id="copy-challenge-btn" type="button" class="sketch-btn bg-amber-300 hover:bg-amber-400 text-slate-900 font-bold py-2 px-3 rounded-xl text-xs sm:text-sm">📋 Challenge</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-1 sm:flex-none">
+          <button id="ctrl-duck" type="button" class="sketch-btn flex-1 sm:w-28 bg-white hover:bg-slate-100 text-slate-800 font-bold py-2 px-3 rounded-xl text-xs">⬇️ Duck</button>
+          <button id="ctrl-jump" type="button" class="sketch-btn flex-1 sm:w-32 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-xl text-xs">⬆️ Jump / 2x</button>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] text-slate-600 font-medium mx-auto sm:mx-0">
+          <span>📝 <b>+50</b></span>
+          <span>☕ <b>Shield</b></span>
+          <span>💡 <b>2x Score</b></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: TOP 20 SCORERS -->
+    <aside class="lg:col-span-3 sketch-card flex flex-col min-h-[320px] lg:min-h-0 overflow-hidden order-3">
+      <div class="shrink-0 px-3 py-2 border-b-2 border-slate-800 bg-amber-50/80 flex items-center justify-between">
+        <h2 class="text-sm font-extrabold text-slate-900">🏆 Top 20 Scorers</h2>
+        <span class="text-[10px] font-bold uppercase text-amber-800">Live Rank</span>
+      </div>
+      <div id="leaderboard-list" class="flex-1 overflow-y-auto panel-scroll divide-y divide-slate-200 p-2 text-xs">
+        <p class="text-center text-slate-400 py-4">Loading top scorers...</p>
+      </div>
+    </aside>
+  </main>
+
+  <!-- AUTH MODAL -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="sketch-card w-full max-w-sm p-5 space-y-4 bg-white">
+      <div class="flex items-center justify-between">
+        <h3 id="auth-modal-title" class="text-lg font-extrabold text-slate-900">Create Account</h3>
+        <button id="close-auth-modal" type="button" class="text-slate-500 hover:text-slate-900 font-bold text-lg">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="tab-register" type="button" class="py-1.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-blue-600 text-white">Sign Up</button>
+        <button id="tab-login" type="button" class="py-1.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-white text-slate-800">Login</button>
+      </div>
+
+      <form id="auth-form" class="space-y-3">
+        <div id="field-name">
+          <label class="block text-xs font-bold text-slate-700 mb-1">Display Name</label>
+          <input id="auth-name" type="text" maxlength="24" placeholder="e.g. Arbin"
+            class="w-full px-3 py-2 text-sm rounded-xl border-2 border-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Email</label>
+          <input id="auth-email" type="email" required placeholder="you@example.com"
+            class="w-full px-3 py-2 text-sm rounded-xl border-2 border-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+          <input id="auth-password" type="password" required minlength="6" placeholder="Min 6 characters"
+            class="w-full px-3 py-2 text-sm rounded-xl border-2 border-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
+        <p id="auth-error" class="hidden text-xs font-bold text-red-600"></p>
+        <button id="auth-submit-btn" type="submit" class="w-full sketch-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-sm">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="bg-slate-900 text-white px-4 py-2 rounded-xl border-2 border-white shadow-lg text-xs font-bold"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ==================== BACKEND URL CONFIG ==================== */
+      // Coolify-এ ব্যাকএন্ড ডেপ্লয় হয়ে গেলে এখানে আপনার ব্যাকএন্ডের লাইভ লিংক বসাবেন (শেষে '/' ছাড়া)
+      const API_BASE = 'http://localhost:3000';
+
+      /* ==================== 1. UTILITIES ==================== */
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      }
+
+      function timeAgo(isoStr) {
+        if (!isoStr) return 'just now';
+        const secs = Math.max(0, Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000));
+        if (secs < 45) return 'just now';
+        const mins = Math.floor(secs / 60);
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ago`;
+        return `${Math.floor(hrs / 24)}d ago`;
+      }
+
+      function getRankInfo(sc) {
+        if (sc >= 2500) return { title: 'CGPA 4.00 Legend', badge: '👑' };
+        if (sc >= 1501) return { title: 'Semester Topper', badge: '🎓' };
+        if (sc >= 801) return { title: 'Note Hunter', badge: '📒' };
+        if (sc >= 301) return { title: 'Last-Night Warrior', badge: '☕' };
+        return { title: 'Backbencher', badge: '🎒' };
+      }
+
+      /* ==================== 2. LAUNCH COUNTDOWN ==================== */
+      const LAUNCH_TARGET_TS = new Date('2027-01-10T00:00:00+06:00').getTime();
+      const cdDays = document.getElementById('cd-days');
+      const cdHours = document.getElementById('cd-hours');
+      const cdMins = document.getElementById('cd-mins');
+      const cdSecs = document.getElementById('cd-secs');
+
+      function updateCountdown() {
+        const diff = Math.max(0, LAUNCH_TARGET_TS - Date.now());
+        cdDays.textContent = String(Math.floor(diff / 86400000)).padStart(2, '0');
+        cdHours.textContent = String(Math.floor((diff / 3600000) % 24)).padStart(2, '0');
+        cdMins.textContent = String(Math.floor((diff / 60000) % 60)).padStart(2, '0');
+        cdSecs.textContent = String(Math.floor((diff / 1000) % 60)).padStart(2, '0');
+      }
+      updateCountdown();
+      setInterval(updateCountdown, 1000);
+
+      /* ==================== 3. AUTH STATE & MODAL ==================== */
+      const TOKEN_KEY = 'unendless_jwt';
+      let authToken = localStorage.getItem(TOKEN_KEY) || null;
+      let currentUser = null;
+      let pendingScoreToSave = null;
+      let authMode = 'register';
+
+      const authModal = document.getElementById('auth-modal');
+      const authForm = document.getElementById('auth-form');
+      const authError = document.getElementById('auth-error');
+      const fieldName = document.getElementById('field-name');
+      const authName = document.getElementById('auth-name');
+      const authEmail = document.getElementById('auth-email');
+      const authPassword = document.getElementById('auth-password');
+      const authModalTitle = document.getElementById('auth-modal-title');
+      const authSubmitBtn = document.getElementById('auth-submit-btn');
+      const tabRegister = document.getElementById('tab-register');
+      const tabLogin = document.getElementById('tab-login');
+      const guestControls = document.getElementById('auth-guest-controls');
+      const userControls = document.getElementById('auth-user-controls');
+      const navUserName = document.getElementById('nav-user-name');
+      const navUserBest = document.getElementById('nav-user-best');
+      const chatInput = document.getElementById('chat-input');
+
+      function setAuthMode(mode) {
+        authMode = mode;
+        authError.classList.add('hidden');
+        if (mode === 'register') {
+          fieldName.classList.remove('hidden'); authName.required = true;
+          authModalTitle.textContent = 'Create Account'; authSubmitBtn.textContent = 'Create Account';
+          tabRegister.className = 'py-1.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-blue-600 text-white';
+          tabLogin.className = 'py-1.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-white text-slate-800';
+        } else {
+          fieldName.classList.add('hidden'); authName.required = false;
+          authModalTitle.textContent = 'Welcome Back'; authSubmitBtn.textContent = 'Login';
+          tabLogin.className = 'py-1.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-blue-600 text-white';
+          tabRegister.className = 'py-1.5 rounded-lg text-xs font-bold border-2 border-slate-800 bg-white text-slate-800';
+        }
+      }
+
+      function openAuthModal(mode = 'register') { setAuthMode(mode); authModal.classList.remove('hidden'); }
+
+      function updateAuthUI() {
+        if (currentUser) {
+          guestControls.classList.add('hidden'); userControls.classList.remove('hidden');
+          navUserName.textContent = currentUser.name;
+          navUserBest.textContent = (currentUser.high_score || 0).toLocaleString();
+          chatInput.placeholder = `Chat as ${currentUser.name}...`;
+          if (currentUser.high_score > highScore) {
+            highScore = currentUser.high_score;
+            hudHigh.textContent = String(highScore).padStart(4, '0');
+          }
+        } else {
+          guestControls.classList.remove('hidden'); userControls.classList.add('hidden');
+          chatInput.placeholder = 'Login to join live chat...';
+        }
+      }
+
+      document.getElementById('open-login-btn').addEventListener('click', () => openAuthModal('login'));
+      document.getElementById('open-register-btn').addEventListener('click', () => openAuthModal('register'));
+      document.getElementById('close-auth-modal').addEventListener('click', () => authModal.classList.add('hidden'));
+      tabRegister.addEventListener('click', () => setAuthMode('register'));
+      tabLogin.addEventListener('click', () => setAuthMode('login'));
+
+      document.getElementById('logout-btn').addEventListener('click', () => {
+        authToken = null; currentUser = null;
+        localStorage.removeItem(TOKEN_KEY);
+        updateAuthUI(); showToast('Logged out');
+      });
+
+      authForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        authError.classList.add('hidden');
+        authSubmitBtn.disabled = true;
+
+        const endpoint = authMode === 'register' ? `${API_BASE}/api/register` : `${API_BASE}/api/login`;
+        const payload = authMode === 'register'
+          ? { name: authName.value.trim(), email: authEmail.value.trim(), password: authPassword.value }
+          : { email: authEmail.value.trim(), password: authPassword.value };
+
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Authentication failed');
+
+          authToken = data.token; currentUser = data.user;
+          localStorage.setItem(TOKEN_KEY, authToken);
+          authModal.classList.add('hidden'); authForm.reset();
+          updateAuthUI(); showToast(`Welcome, ${currentUser.name}!`);
+
+          if (pendingScoreToSave !== null) {
+            const sc = pendingScoreToSave; pendingScoreToSave = null;
+            await submitScoreToServer(sc);
+          }
+        } catch (err) {
+          authError.textContent = err.message;
+          authError.classList.remove('hidden');
+        } finally {
+          authSubmitBtn.disabled = false;
+        }
+      });
+
+      async function restoreSession() {
+        if (!authToken) { updateAuthUI(); return; }
+        try {
+          const res = await fetch(`${API_BASE}/api/me`, { headers: { Authorization: `Bearer ${authToken}` } });
+          if (!res.ok) throw new Error('Expired');
+          currentUser = (await res.json()).user;
+        } catch {
+          authToken = null; currentUser = null; localStorage.removeItem(TOKEN_KEY);
+        }
+        updateAuthUI();
+      }
+
+      /* ==================== 4. LIVE CHAT & TOP 20 LEADERBOARD ==================== */
+      const socket = io(API_BASE);
+      const chatMessagesEl = document.getElementById('chat-messages');
+      const chatForm = document.getElementById('chat-form');
+      const leaderboardEl = document.getElementById('leaderboard-list');
+      const onlineCountEl = document.getElementById('online-count');
+      let latestLeaderboard = [];
+
+      socket.on('online:count', (count) => { onlineCountEl.textContent = count; });
+      socket.on('chat:new', (msg) => appendChatMessage(msg, true));
+      socket.on('chat:error', (errMsg) => { showToast(errMsg); openAuthModal('login'); });
+      socket.on('leaderboard:update', (rows) => { latestLeaderboard = rows; renderLeaderboard(); });
+
+      function appendChatMessage(msg, scroll = false) {
+        const isMe = currentUser && msg.user_id === currentUser.id;
+        const div = document.createElement('div');
+        div.className = `p-2 rounded-xl border ${isMe ? 'bg-blue-50 border-blue-200' : 'bg-slate-50 border-slate-200'}`;
+        div.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-0.5">
+            <span class="font-extrabold text-slate-900 truncate">${escapeHtml(msg.user_name)}</span>
+            <span class="text-[10px] text-slate-400 shrink-0" data-ts="${msg.created_at}">${timeAgo(msg.created_at)}</span>
+          </div>
+          <p class="text-slate-700 break-words leading-snug">${escapeHtml(msg.message)}</p>
+        `;
+        chatMessagesEl.appendChild(div);
+        if (scroll) chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+      }
+
+      async function loadChatHistory() {
+        try {
+          const res = await fetch(`${API_BASE}/api/chat`);
+          const data = await res.json();
+          chatMessagesEl.innerHTML = '';
+          if (!data.messages || data.messages.length === 0) {
+            chatMessagesEl.innerHTML = '<p class="text-center text-slate-400 py-6">No messages yet. Say hi! 👋</p>';
+            return;
+          }
+          data.messages.forEach(m => appendChatMessage(m, false));
+          chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+        } catch {
+          chatMessagesEl.innerHTML = '<p class="text-center text-red-400 py-4">Cannot connect to server</p>';
+        }
+      }
+
+      chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!authToken || !currentUser) { openAuthModal('login'); showToast('Please login to send messages'); return; }
+        const text = chatInput.value.trim();
+        if (!text) return;
+        if (chatMessagesEl.querySelector('p.text-center')) chatMessagesEl.innerHTML = '';
+        socket.emit('chat:send', { token: authToken, message: text });
+        chatInput.value = '';
+      });
+
+      function renderLeaderboard() {
+        leaderboardEl.innerHTML = '';
+        if (!latestLeaderboard || latestLeaderboard.length === 0) {
+          leaderboardEl.innerHTML = '<p class="text-center text-slate-400 py-6">No scores yet. Be #1! 🏆</p>';
+          return;
+        }
+        latestLeaderboard.forEach((entry, idx) => {
+          const rank = idx + 1;
+          const meta = getRankInfo(entry.high_score);
+          const isMe = currentUser && entry.id === currentUser.id;
+          let medal = `<span class="font-mono-num text-[11px] font-bold text-slate-400 w-6 text-center shrink-0">#${rank}</span>`;
+          if (rank === 1) medal = '<span class="text-base w-6 text-center shrink-0">🥇</span>';
+          else if (rank === 2) medal = '<span class="text-base w-6 text-center shrink-0">🥈</span>';
+          else if (rank === 3) medal = '<span class="text-base w-6 text-center shrink-0">🥉</span>';
+
+          const row = document.createElement('div');
+          row.className = `py-2 px-1.5 rounded-lg flex items-center justify-between gap-2 ${isMe ? 'bg-blue-50' : ''}`;
+          row.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              ${medal}
+              <div class="min-w-0">
+                <div class="font-extrabold text-slate-900 truncate">${escapeHtml(entry.name)} ${isMe ? '<span class="text-[10px] text-blue-600">(You)</span>' : ''}</div>
+                <div class="text-[10px] text-slate-500 truncate">${meta.badge} Best ${timeAgo(entry.high_score_at)} • Active ${timeAgo(entry.last_active_at)}</div>
+              </div>
+            </div>
+            <div class="font-mono-num font-extrabold text-sm text-slate-900 shrink-0">${Number(entry.high_score).toLocaleString()}</div>
+          `;
+          leaderboardEl.appendChild(row);
+        });
+      }
+
+      async function loadLeaderboard() {
+        try {
+          const res = await fetch(`${API_BASE}/api/leaderboard`);
+          latestLeaderboard = (await res.json()).leaderboard || [];
+          renderLeaderboard();
+        } catch {
+          leaderboardEl.innerHTML = '<p class="text-center text-red-400 py-4">Cannot load leaderboard</p>';
+        }
+      }
+
+      async function submitScoreToServer(finalScore) {
+        if (!authToken) return;
+        try {
+          const res = await fetch(`${API_BASE}/api/score`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+            body: JSON.stringify({ score: finalScore }),
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          currentUser = data.user;
+          latestLeaderboard = data.leaderboard;
+          updateAuthUI(); renderLeaderboard();
+          document.getElementById('go-auth-prompt').classList.add('hidden');
+          document.getElementById('go-saved-msg').classList.remove('hidden');
+        } catch {}
+      }
+
+      setInterval(() => {
+        renderLeaderboard();
+        chatMessagesEl.querySelectorAll('[data-ts]').forEach(el => { el.textContent = timeAgo(el.getAttribute('data-ts')); });
+      }, 30000);
+
+      /* ==================== 5. SOUND ENGINE ==================== */
+      let audioCtx = null, isMuted = false;
+      function ensureAudio() {
+        if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      }
+      function playTone(f1, f2, dur, type = 'square', gainVal = 0.07) {
+        if (isMuted) return;
+        try {
+          ensureAudio(); if (!audioCtx) return;
+          const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f1, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, f2), audioCtx.currentTime + dur);
+          gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + dur);
+        } catch {}
+      }
+      const SFX = {
+        jump: () => playTone(280, 560, 0.12, 'square', 0.05),
+        doubleJump: () => playTone(420, 840, 0.14, 'triangle', 0.07),
+        note: () => { playTone(660, 880, 0.08, 'sine', 0.08); setTimeout(() => playTone(880, 1180, 0.12, 'sine', 0.08), 70); },
+        powerup: () => { playTone(400, 600, 0.09, 'triangle', 0.07); setTimeout(() => playTone(600, 900, 0.14, 'triangle', 0.07), 85); },
+        smash: () => playTone(180, 70, 0.12, 'sawtooth', 0.07),
+        gameover: () => { playTone(320, 140, 0.18, 'sawtooth', 0.07); setTimeout(() => playTone(140, 65, 0.28, 'sawtooth', 0.07), 160); }
+      };
+      const muteIcon = document.getElementById('mute-icon');
+      document.getElementById('mute-btn').addEventListener('click', () => { isMuted = !isMuted; muteIcon.textContent = isMuted ? '🔇' : '🔊'; });
+
+      /* ==================== 6. UNENDLESS GAME ENGINE ==================== */
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrapper = document.getElementById('game-wrapper');
+
+      const hudScore = document.getElementById('hud-score');
+      const hudHigh = document.getElementById('hud-high');
+      const phaseBadge = document.getElementById('phase-badge');
+      const shieldPill = document.getElementById('shield-pill');
+      const shieldTimeEl = document.getElementById('shield-time');
+      const multPill = document.getElementById('mult-pill');
+      const multTimeEl = document.getElementById('mult-time');
+      const startOverlay = document.getElementById('start-overlay');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const goRank = document.getElementById('go-rank');
+      const goReason = document.getElementById('go-reason');
+      const goScore = document.getElementById('go-score');
+      const goBest = document.getElementById('go-best');
+      const goAuthPrompt = document.getElementById('go-auth-prompt');
+      const goSavedMsg = document.getElementById('go-saved-msg');
+
+      let W = 600, H = 300, GROUND_Y = 248;
+      function resizeCanvas() {
+        const rect = wrapper.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = rect.width; H = rect.height;
+        canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        GROUND_Y = H - 48;
+        if (player.y + player.h > GROUND_Y || gameState === 'IDLE') player.y = GROUND_Y - player.h;
+      }
+
+      const HIGH_KEY = 'unendless_high_score';
+      let highScore = parseInt(localStorage.getItem(HIGH_KEY) || '0', 10);
+      hudHigh.textContent = String(highScore).padStart(4, '0');
+
+      let gameState = 'IDLE', score = 0, speed = 340, bgOffset = 0;
+      let spawnTimer = 0, itemTimer = 2.2, shieldTimer = 0, multTimer = 0, lastTime = 0, currentPhaseName = '';
+
+      const player = { x: 64, y: 0, w: 34, h: 48, vy: 0, jumpsLeft: 2, isDucking: false, runCycle: 0 };
+      let obstacles = [], collectibles = [], particles = [], floatingTexts = [];
+
+      function getPhaseTheme(sc) {
+        if (sc >= 2500) return { name: '🚀 Topper Zone', badgeClass: 'bg-indigo-900 text-cyan-300 border-cyan-400', bg: '#0f172a', grid: 'rgba(34,211,238,0.14)', margin: 'rgba(251,191,36,0.45)', ground: '#22d3ee', ink: '#f8fafc', accent: '#fbbf24', speedMult: 1.55 };
+        if (sc >= 1200) return { name: '🌙 Night Before Final', badgeClass: 'bg-slate-800 text-yellow-300 border-yellow-400', bg: '#1e293b', grid: 'rgba(248,250,252,0.10)', margin: 'rgba(250,204,21,0.35)', ground: '#facc15', ink: '#f8fafc', accent: '#facc15', speedMult: 1.35 };
+        if (sc >= 500) return { name: '🌅 Midterm Week', badgeClass: 'bg-amber-100 text-amber-900 border-amber-700', bg: '#fef9e7', grid: 'rgba(217,119,6,0.14)', margin: 'rgba(239,68,68,0.35)', ground: '#b45309', ink: '#451a03', accent: '#d97706', speedMult: 1.18 };
+        return { name: '📘 Semester Start', badgeClass: 'bg-blue-100 text-blue-900 border-slate-800', bg: '#ffffff', grid: 'rgba(59,130,246,0.14)', margin: 'rgba(239,68,68,0.4)', ground: '#1e293b', ink: '#1e293b', accent: '#2563eb', speedMult: 1.0 };
+      }
+
+      function resetGame() {
+        score = 0; speed = 340;
+        obstacles = []; collectibles = []; particles = []; floatingTexts = [];
+        shieldTimer = 0; multTimer = 0; spawnTimer = 0.8; itemTimer = 2.0;
+        player.isDucking = false; player.h = 48; player.y = GROUND_Y - player.h; player.vy = 0; player.jumpsLeft = 2;
+        startOverlay.classList.add('hidden'); gameoverOverlay.classList.add('hidden');
+        goAuthPrompt.classList.add('hidden'); goSavedMsg.classList.add('hidden');
+        gameState = 'PLAYING';
+      }
+
+      function triggerJump() {
+        ensureAudio();
+        if (gameState === 'IDLE') { resetGame(); return; }
+        if (gameState !== 'PLAYING') return;
+        if (player.jumpsLeft > 0) {
+          player.isDucking = false; player.h = 48;
+          const isFirst = player.jumpsLeft === 2;
+          player.vy = isFirst ? -570 : -500;
+          player.jumpsLeft--;
+          isFirst ? SFX.jump() : SFX.doubleJump();
+          spawnBurst(player.x + player.w / 2, player.y + player.h, '#3b82f6', 6);
+        }
+      }
+
+      function setDuck(active) {
+        if (gameState !== 'PLAYING') return;
+        if (active && !player.isDucking) {
+          player.isDucking = true; const oldH = player.h; player.h = 28;
+          if (player.y + oldH >= GROUND_Y - 2) player.y = GROUND_Y - player.h;
+          else player.vy += 320;
+        } else if (!active && player.isDucking) {
+          player.isDucking = false; player.h = 48;
+          if (player.y + player.h > GROUND_Y) player.y = GROUND_Y - player.h;
+        }
+      }
+
+      function spawnBurst(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2, spd = 60 + Math.random() * 160;
+          particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 40, life: 0.45, maxLife: 0.55, size: 3 + Math.random() * 4, color });
+        }
+      }
+
+      function addFloatingText(x, y, text, color) { floatingTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 }); }
+
+      function spawnObstacle() {
+        const isAir = Math.random() < (score > 250 ? 0.36 : 0.18);
+        if (isAir) {
+          const types = [
+            { type: 'plane', reason: 'Distracted by a Paper Plane!', w: 42, h: 24 },
+            { type: 'zzz', reason: 'Fell asleep mid-lecture (Zzz)!', w: 42, h: 30 },
+            { type: 'reels', reason: 'Lost focus to Reels!', w: 34, h: 34 }
+          ];
+          const chosen = types[Math.floor(Math.random() * types.length)];
+          obstacles.push({ ...chosen, x: W + 30, y: GROUND_Y - (Math.random() < 0.7 ? 56 : 78), isAir: true, bob: Math.random() * 6 });
+        } else {
+          const types = [
+            { type: 'books', reason: 'Buried under a Stack of Books!', w: 34, h: 42 },
+            { type: 'alarm', reason: 'Overslept the 8 AM Alarm!', w: 34, h: 36 },
+            { type: 'ct', reason: 'Caught by a Surprise Quiz!', w: 42, h: 46 },
+            { type: 'deadline', reason: 'Crushed by a Deadline!', w: 32, h: 52 }
+          ];
+          const chosen = types[Math.floor(Math.random() * types.length)];
+          obstacles.push({ ...chosen, x: W + 30, y: GROUND_Y - chosen.h, isAir: false });
+        }
+      }
+
+      function spawnCollectible() {
+        const r = Math.random();
+        let kind = r > 0.82 ? 'coffee' : r > 0.65 ? 'bulb' : 'note';
+        collectibles.push({ kind, x: W + 30, y: GROUND_Y - (45 + Math.random() * 65), w: 28, h: 28, bob: Math.random() * 6 });
+      }
+
+      function triggerGameOver(reason) {
+        gameState = 'GAMEOVER'; SFX.gameover();
+        const finalScore = Math.floor(score);
+        if (finalScore > highScore) {
+          highScore = finalScore;
+          localStorage.setItem(HIGH_KEY, String(highScore));
+          hudHigh.textContent = String(highScore).padStart(4, '0');
+        }
+        const meta = getRankInfo(finalScore);
+        goRank.textContent = `${meta.badge} Rank: ${meta.title}`;
+        goReason.textContent = reason;
+        goScore.textContent = finalScore.toLocaleString();
+        goBest.textContent = highScore.toLocaleString();
+        gameoverOverlay.classList.remove('hidden');
+
+        if (authToken && currentUser) submitScoreToServer(finalScore);
+        else { pendingScoreToSave = finalScore; goAuthPrompt.classList.remove('hidden'); }
+      }
+
+      function update(dt) {
+        const theme = getPhaseTheme(score);
+        if (theme.name !== currentPhaseName) {
+          currentPhaseName = theme.name;
+          phaseBadge.textContent = theme.name;
+          phaseBadge.className = `px-2.5 py-0.5 rounded-lg text-xs font-bold border-2 shadow-[2px_2px_0px_#1e293b] ${theme.badgeClass}`;
+        }
+
+        if (gameState !== 'PLAYING') {
+          if (gameState === 'IDLE') { player.y = GROUND_Y - player.h; player.runCycle += dt * 6; }
+          return;
+        }
+
+        const targetSpeed = (340 + Math.min(260, score * 0.09)) * theme.speedMult;
+        speed += (targetSpeed - speed) * dt * 2;
+        bgOffset = (bgOffset + speed * dt) % 28;
+
+        const mult = multTimer > 0 ? 2 : 1;
+        score += dt * 16 * mult;
+        hudScore.textContent = String(Math.floor(score)).padStart(4, '0');
+
+        if (shieldTimer > 0) { shieldTimer = Math.max(0, shieldTimer - dt); shieldPill.classList.remove('hidden'); shieldTimeEl.textContent = shieldTimer.toFixed(1); }
+        else shieldPill.classList.add('hidden');
+
+        if (multTimer > 0) { multTimer = Math.max(0, multTimer - dt); multPill.classList.remove('hidden'); multTimeEl.textContent = multTimer.toFixed(1); }
+        else multPill.classList.add('hidden');
+
+        player.vy += 1650 * dt; player.y += player.vy * dt;
+        if (player.y + player.h >= GROUND_Y) { player.y = GROUND_Y - player.h; player.vy = 0; player.jumpsLeft = 2; }
+        player.runCycle += dt * (speed / 28);
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) { spawnObstacle(); spawnTimer = Math.max(0.72, 1.45 - speed / 1000) + Math.random() * 0.65; }
+
+        itemTimer -= dt;
+        if (itemTimer <= 0) { spawnCollectible(); itemTimer = 2.6 + Math.random() * 2.4; }
+
+        const px = player.x + 5, py = player.y + 4, pw = player.w - 10, ph = player.h - 6;
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.x -= speed * dt;
+          if (ob.isAir) ob.bob += dt * 5;
+          const oy = ob.isAir ? ob.y + Math.sin(ob.bob) * 4 : ob.y;
+
+          if (px < ob.x + ob.w - 4 && px + pw > ob.x + 4 && py < oy + ob.h - 4 && py + ph > oy + 4) {
+            if (shieldTimer > 0) {
+              SFX.smash(); spawnBurst(ob.x + ob.w / 2, oy + ob.h / 2, '#f59e0b', 14);
+              addFloatingText(ob.x, oy, 'SMASHED!', '#f59e0b');
+              obstacles.splice(i, 1); continue;
+            } else { triggerGameOver(ob.reason); return; }
+          }
+          if (ob.x + ob.w < -40) obstacles.splice(i, 1);
+        }
+
+        for (let i = collectibles.length - 1; i >= 0; i--) {
+          const it = collectibles[i];
+          it.x -= speed * dt; it.bob += dt * 6;
+          const iy = it.y + Math.sin(it.bob) * 5;
+          if (px < it.x + it.w && px + pw > it.x && py < iy + it.h && py + ph > iy) {
+            if (it.kind === 'note') { const pts = 50 * mult; score += pts; SFX.note(); spawnBurst(it.x + 14, iy + 14, '#eab308', 10); addFloatingText(it.x, iy, `+${pts}!`, '#eab308'); }
+            else if (it.kind === 'coffee') { shieldTimer = 5.0; SFX.powerup(); spawnBurst(it.x + 14, iy + 14, '#f97316', 12); addFloatingText(it.x, iy, '☕ SHIELD!', '#f97316'); }
+            else if (it.kind === 'bulb') { multTimer = 10.0; SFX.powerup(); spawnBurst(it.x + 14, iy + 14, '#a855f7', 12); addFloatingText(it.x, iy, '💡 2X!', '#a855f7'); }
+            collectibles.splice(i, 1); continue;
+          }
+          if (it.x + it.w < -40) collectibles.splice(i, 1);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) { const ft = floatingTexts[i]; ft.y -= 42 * dt; ft.life -= dt; if (ft.life <= 0) floatingTexts.splice(i, 1); }
+      }
+
+      function render() {
+        const theme = getPhaseTheme(score);
+        ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = theme.grid; ctx.lineWidth = 1; ctx.beginPath();
+        for (let y = 28; y < H; y += 28) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+        for (let x = -bgOffset; x < W; x += 28) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+        ctx.stroke();
+
+        ctx.strokeStyle = theme.margin; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(42, 0); ctx.lineTo(42, H); ctx.stroke();
+        ctx.strokeStyle = theme.ground; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, GROUND_Y); ctx.lineTo(W, GROUND_Y); ctx.stroke();
+
+        ctx.save();
+        ctx.font = '21px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        collectibles.forEach(it => {
+          const y = it.y + Math.sin(it.bob) * 5, cx = it.x + 14, cy = y + 14;
+          ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+          ctx.fillStyle = it.kind === 'note' ? 'rgba(250,204,21,0.35)' : it.kind === 'coffee' ? 'rgba(249,115,22,0.35)' : 'rgba(168,85,247,0.35)';
+          ctx.fill();
+          ctx.fillText(it.kind === 'note' ? '📝' : it.kind === 'coffee' ? '☕' : '💡', cx, cy + 1);
+        });
+        ctx.restore();
+
+        ctx.save();
+        obstacles.forEach(ob => {
+          const y = ob.isAir ? ob.y + Math.sin(ob.bob) * 4 : ob.y;
+          ctx.lineWidth = 2; ctx.strokeStyle = theme.ink;
+          if (ob.type === 'books') {
+            ['#3b82f6', '#ef4444', '#10b981'].forEach((c, b) => { ctx.fillStyle = c; ctx.fillRect(ob.x, y + b * 14, ob.w, 13); ctx.strokeRect(ob.x, y + b * 14, ob.w, 13); });
+          } else if (ob.type === 'alarm') {
+            ctx.fillStyle = '#f87171'; ctx.beginPath(); ctx.arc(ob.x + 17, y + 20, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ob.x + 17, y + 20, 10, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#0f172a'; ctx.beginPath(); ctx.moveTo(ob.x + 17, y + 20); ctx.lineTo(ob.x + 17, y + 13); ctx.moveTo(ob.x + 17, y + 20); ctx.lineTo(ob.x + 11, y + 23); ctx.stroke();
+          } else if (ob.type === 'ct') {
+            ctx.fillStyle = '#94a3b8'; ctx.fillRect(ob.x + 18, y + 24, 5, 22);
+            ctx.fillStyle = '#fef08a'; ctx.fillRect(ob.x, y, ob.w, 26); ctx.strokeRect(ob.x, y, ob.w, 26);
+            ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 10px Space Grotesk'; ctx.textAlign = 'center'; ctx.fillText('CT!', ob.x + ob.w / 2, y + 16);
+          } else if (ob.type === 'deadline') {
+            ctx.fillStyle = '#dc2626'; ctx.fillRect(ob.x, y, ob.w, ob.h); ctx.strokeRect(ob.x, y, ob.w, ob.h);
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 9px JetBrains Mono'; ctx.textAlign = 'center'; ctx.fillText('DUE', ob.x + ob.w / 2, y + 28);
+          } else if (ob.type === 'plane') {
+            ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.moveTo(ob.x, y + 12); ctx.lineTo(ob.x + ob.w, y); ctx.lineTo(ob.x + ob.w - 8, y + 22); ctx.closePath(); ctx.fill(); ctx.stroke();
+          } else if (ob.type === 'zzz') {
+            ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.roundRect(ob.x, y, ob.w, ob.h, 12); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#334155'; ctx.font = 'bold 13px Patrick Hand'; ctx.textAlign = 'center'; ctx.fillText('Zzz', ob.x + ob.w / 2, y + 20);
+          } else if (ob.type === 'reels') {
+            ctx.fillStyle = '#ec4899'; ctx.beginPath(); ctx.roundRect(ob.x, y, ob.w, ob.h, 8); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(ob.x + 13, y + 10); ctx.lineTo(ob.x + 25, y + 17); ctx.lineTo(ob.x + 13, y + 24); ctx.closePath(); ctx.fill();
+          }
+        });
+        ctx.restore();
+
+        const x = player.x, y = player.y, legSwing = Math.sin(player.runCycle) * 7;
+        ctx.save();
+        if (shieldTimer > 0) {
+          ctx.beginPath(); ctx.arc(x + player.w / 2, y + player.h / 2, 30, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251,191,36,0.22)'; ctx.fill();
+          ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = theme.ink; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        if (player.isDucking) {
+          ctx.fillStyle = '#ef4444'; ctx.fillRect(x, y + 4, 14, 14); ctx.strokeRect(x, y + 4, 14, 14);
+          ctx.fillStyle = theme.accent; ctx.fillRect(x + 12, y + 8, 16, 12); ctx.strokeRect(x + 12, y + 8, 16, 12);
+          ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x + 31, y + 12, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x + 14, y + 20); ctx.lineTo(x + 14 + legSwing, y + 28); ctx.moveTo(x + 22, y + 20); ctx.lineTo(x + 22 - legSwing, y + 28); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#ef4444'; ctx.fillRect(x + 1, y + 17, 11, 17); ctx.strokeRect(x + 1, y + 17, 11, 17);
+          ctx.fillStyle = theme.accent; ctx.fillRect(x + 12, y + 16, 14, 19); ctx.strokeRect(x + 12, y + 16, 14, 19);
+          ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x + 19, y + 9, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(x + 23, y + 8, 1.5, 0, Math.PI * 2); ctx.fill();
+          const inAir = y + player.h < GROUND_Y - 2;
+          ctx.beginPath();
+          if (inAir) { ctx.moveTo(x + 16, y + 35); ctx.lineTo(x + 10, y + 45); ctx.moveTo(x + 22, y + 35); ctx.lineTo(x + 29, y + 43); }
+          else { ctx.moveTo(x + 16, y + 35); ctx.lineTo(x + 16 + legSwing, y + 48); ctx.moveTo(x + 22, y + 35); ctx.lineTo(x + 22 - legSwing, y + 48); }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); });
+        ctx.globalAlpha = 1;
+        ctx.font = 'bold 14px Space Grotesk'; ctx.textAlign = 'center';
+        floatingTexts.forEach(ft => { ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife); ctx.fillStyle = ft.color; ctx.fillText(ft.text, ft.x, ft.y); });
+        ctx.globalAlpha = 1;
+      }
+
+      function gameLoop(ts) {
+        if (!lastTime) lastTime = ts;
+        const dt = Math.min(0.05, (ts - lastTime) / 1000);
+        lastTime = ts;
+        update(dt); render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      /* ==================== 7. CONTROLS ==================== */
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); triggerJump(); }
+        else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); setDuck(true); }
+      });
+      window.addEventListener('keyup', (e) => { if (e.code === 'ArrowDown' || e.code === 'KeyS') setDuck(false); });
+
+      let touchStartY = null;
+      canvas.addEventListener('touchstart', (e) => { e.preventDefault(); touchStartY = e.touches[0].clientY; triggerJump(); }, { passive: false });
+      canvas.addEventListener('touchmove', (e) => { if (touchStartY !== null && e.touches[0].clientY - touchStartY > 28) setDuck(true); }, { passive: true });
+      canvas.addEventListener('touchend', () => { touchStartY = null; setDuck(false); });
+      canvas.addEventListener('mousedown', () => triggerJump());
+
+      document.getElementById('ctrl-jump').addEventListener('pointerdown', (e) => { e.preventDefault(); triggerJump(); });
+      const ctrlDuck = document.getElementById('ctrl-duck');
+      ctrlDuck.addEventListener('pointerdown', (e) => { e.preventDefault(); setDuck(true); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => ctrlDuck.addEventListener(ev, () => setDuck(false)));
+
+      startOverlay.addEventListener('click', () => resetGame());
+      document.getElementById('play-again-btn').addEventListener('click', () => resetGame());
+      document.getElementById('go-login-save-btn').addEventListener('click', () => openAuthModal('register'));
+
+      document.getElementById('copy-challenge-btn').addEventListener('click', () => {
+        const sc = Math.floor(score);
+        const text = `I scored ${sc.toLocaleString()} (${getRankInfo(sc).title}) in UNENDLESS! Can you beat me before launch? 🎓🔥`;
+        navigator.clipboard?.writeText(text).then(() => showToast('📋 Challenge copied!')).catch(() => showToast('Copy failed'));
+      });
+
+      new ResizeObserver(resizeCanvas).observe(wrapper);
+
+      restoreSession().then(() => {
+        loadChatHistory();
+        loadLeaderboard();
+        resizeCanvas();
+        requestAnimationFrame(gameLoop);
+      });
+    })();
+  </script>
+</body>
+</html>
